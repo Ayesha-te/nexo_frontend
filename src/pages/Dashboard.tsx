@@ -197,10 +197,9 @@ const Dashboard = () => {
               </div>
               <div className="min-w-0 flex-1 self-center">
                 <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:text-[11px]">Welcome Back</p>
-                <h1 className="mt-0.5 truncate font-display text-base font-semibold leading-tight text-slate-900 sm:text-lg" title={fullName}>
+                <h1 className="mt-0.5 break-words font-display text-base font-semibold leading-tight text-slate-900 sm:text-lg" title={fullName}>
                   {fullName}
                 </h1>
-                <p className="truncate text-[11px] text-slate-500" title={user?.email}>@{user?.email}</p>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1.5">
                 <div className="inline-flex max-w-full items-center rounded-full border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 sm:px-2.5">
