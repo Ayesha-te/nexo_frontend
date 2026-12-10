@@ -55,7 +55,7 @@ const TreeNodeComponent = ({
   const isCurrentUser = currentUserId === node.id;
   const hasChildren = Boolean(node.children.left || node.children.right);
   const isLevelLimit = level >= MAX_VISIBLE_TREE_LEVEL;
-  const isClickable = isLevelLimit && hasChildren;
+  const isClickable = isLevelLimit;
 
   return (
     <div className="flex flex-col items-center">
@@ -87,7 +87,7 @@ const TreeNodeComponent = ({
         <p className="w-20 truncate text-[10px] text-muted-foreground sm:w-28 sm:text-xs" title={node.email}>
           {node.email}
         </p>
-        {isClickable && (
+        {isClickable && hasChildren && (
           <p className="rounded border border-primary/20 bg-primary/10 px-1.5 py-0.5 text-[8px] font-semibold text-primary sm:text-[10px]">
             Open More
           </p>
@@ -130,6 +130,7 @@ const MyTree = () => {
   const { user } = useAuth();
   const [tree, setTree] = useState<TreeNodeType | null>(null);
   const [treeRootStack, setTreeRootStack] = useState<TreeNodeType[]>([]);
+  const [selectedNode, setSelectedNode] = useState<TreeNodeType | null>(null);
 
   useEffect(() => {
     api("/api/accounts/tree/")
@@ -154,6 +155,7 @@ const MyTree = () => {
   const canGoBack = treeRootStack.length > 1;
 
   const handleNodeClick = (node: TreeNodeType) => {
+    setSelectedNode(node);
     if (node.children.left || node.children.right) {
       setTreeRootStack((prev) => [...prev, { ...node, position: "root" as const }]);
     }
@@ -161,6 +163,7 @@ const MyTree = () => {
 
   const handleBack = () => {
     setTreeRootStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+    setSelectedNode(null);
   };
 
   return (
@@ -215,6 +218,19 @@ const MyTree = () => {
               </div>
             </CardContent>
           </Card>
+
+          {selectedNode && (
+            <Card className={glassCardClass}>
+              <CardHeader>
+                <CardTitle className="font-display text-lg">Account Details</CardTitle>
+                <p className="break-words text-sm text-muted-foreground">
+                  Name: <span className="font-medium text-foreground">{selectedNode.name}</span>
+                  <br />
+                  Email: <span className="font-medium text-foreground">{selectedNode.email}</span>
+                </p>
+              </CardHeader>
+            </Card>
+          )}
         </div>
       </PageShell>
     </DashboardLayout>
