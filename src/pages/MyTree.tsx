@@ -1,10 +1,13 @@
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
-import { GitBranch, User } from "lucide-react";
+import { ArrowLeft, GitBranch, User } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { glassCardClass, PageShell } from "@/components/PageShell";
+
+const MAX_VISIBLE_TREE_LEVEL = 2;
 
 type TreeNodeType = {
   id: string;
@@ -38,59 +41,145 @@ const findNodeById = (node: TreeNodeType | null | undefined, nodeId: string): Tr
   return findNodeById(node.children.right, nodeId);
 };
 
-const TreeAvatar = ({ node, isCurrentUser }: { node: TreeNodeType; isCurrentUser: boolean }) => (
-  <div className="flex flex-col items-center gap-1.5 text-center">
-    <div
-      className={`relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 bg-muted shadow-sm sm:h-20 sm:w-20 ${
-        isCurrentUser
-          ? "border-primary ring-2 ring-primary/40"
-          : node.position === "left"
-          ? "border-primary/50"
-          : node.position === "right"
-          ? "border-secondary/50"
-          : "border-emerald-400/70"
-      }`}
-    >
-      {node.profilePicture ? (
-        <img src={node.profilePicture} alt={node.name} className="h-full w-full object-cover" />
-      ) : (
-        <User className="h-6 w-6 text-muted-foreground sm:h-8 sm:w-8" />
+const TreeNodeComponent = ({
+  node,
+  onNodeClick,
+  currentUserId,
+  level = 1,
+}: {
+  node: TreeNodeType;
+  onNodeClick: (node: TreeNodeType) => void;
+  currentUserId?: string;
+  level?: number;
+}) => {
+  const isCurrentUser = currentUserId === node.id;
+  const hasChildren = Boolean(node.children.left || node.children.right);
+  const isLevelLimit = level >= MAX_VISIBLE_TREE_LEVEL;
+  const isClickable = isLevelLimit && hasChildren;
+
+  return (
+    <div className="flex flex-col items-center">
+      <button
+        type="button"
+        onClick={isClickable ? () => onNodeClick(node) : undefined}
+        className={`group flex flex-col items-center gap-1.5 text-center ${isClickable ? "" : "cursor-default"}`}
+        title={`${node.name} - ${node.email}`}
+      >
+        <div
+          className={`relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 bg-muted shadow-sm transition-transform duration-200 sm:h-20 sm:w-20 ${
+            isClickable ? "group-hover:-translate-y-0.5" : ""
+          } ${
+            isCurrentUser
+              ? "border-primary ring-2 ring-primary/40"
+              : node.position === "left"
+              ? "border-primary/50"
+              : node.position === "right"
+              ? "border-secondary/50"
+              : "border-emerald-400/70"
+          }`}
+        >
+          {node.profilePicture ? (
+            <img src={node.profilePicture} alt={node.name} className="h-full w-full object-cover" />
+          ) : (
+            <User className="h-6 w-6 text-muted-foreground sm:h-8 sm:w-8" />
+          )}
+        </div>
+        <p className="w-20 truncate text-[10px] text-muted-foreground sm:w-28 sm:text-xs" title={node.email}>
+          {node.email}
+        </p>
+        {isClickable && (
+          <p className="rounded border border-primary/20 bg-primary/10 px-1.5 py-0.5 text-[8px] font-semibold text-primary sm:text-[10px]">
+            Open More
+          </p>
+        )}
+      </button>
+
+      {hasChildren && !isLevelLimit && (
+        <>
+          <div className="h-4 w-0 border-l-2 border-dashed border-muted-foreground/40 sm:h-7" />
+          <div className="relative flex gap-3 sm:gap-10">
+            <div className="absolute left-1/4 right-1/4 top-0 border-t-2 border-dashed border-muted-foreground/40" />
+            <div className="flex flex-col items-center">
+              <div className="h-3 w-0 border-l-2 border-dashed border-muted-foreground/40 sm:h-4" />
+              {node.children.left ? (
+                <TreeNodeComponent node={node.children.left} onNodeClick={onNodeClick} currentUserId={currentUserId} level={level + 1} />
+              ) : (
+                <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-border text-[9px] text-muted-foreground sm:h-20 sm:w-20 sm:text-xs">
+                  No User
+                </div>
+              )}
+            </div>
+            <div className="flex flex-col items-center">
+              <div className="h-3 w-0 border-l-2 border-dashed border-muted-foreground/40 sm:h-4" />
+              {node.children.right ? (
+                <TreeNodeComponent node={node.children.right} onNodeClick={onNodeClick} currentUserId={currentUserId} level={level + 1} />
+              ) : (
+                <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-border text-[9px] text-muted-foreground sm:h-20 sm:w-20 sm:text-xs">
+                  No User
+                </div>
+              )}
+            </div>
+          </div>
+        </>
       )}
     </div>
-    <p className="w-20 truncate text-[10px] text-muted-foreground sm:w-28 sm:text-xs" title={node.email}>
-      {node.email}
-    </p>
-  </div>
-);
-
-const EmptySlot = () => (
-  <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-border text-[9px] text-muted-foreground sm:h-20 sm:w-20 sm:text-xs">
-    No User
-  </div>
-);
+  );
+};
 
 const MyTree = () => {
   const { user } = useAuth();
   const [tree, setTree] = useState<TreeNodeType | null>(null);
+  const [treeRootStack, setTreeRootStack] = useState<TreeNodeType[]>([]);
 
   useEffect(() => {
     api("/api/accounts/tree/")
       .then((fullTree) => {
         if (user?.id && fullTree) {
           const userNode = findNodeById(fullTree, user.id);
-          setTree(userNode ? { ...userNode, position: "root" as const } : fullTree);
+          const userRoot = userNode ? { ...userNode, position: "root" as const } : fullTree;
+          setTree(userRoot);
+          setTreeRootStack([userRoot]);
         } else {
           setTree(fullTree);
+          if (fullTree) setTreeRootStack([fullTree]);
         }
       })
-      .catch(() => setTree(null));
+      .catch(() => {
+        setTree(null);
+        setTreeRootStack([]);
+      });
   }, [user?.id]);
+
+  const activeRoot = treeRootStack[treeRootStack.length - 1] ?? tree;
+  const canGoBack = treeRootStack.length > 1;
+
+  const handleNodeClick = (node: TreeNodeType) => {
+    if (node.children.left || node.children.right) {
+      setTreeRootStack((prev) => [...prev, { ...node, position: "root" as const }]);
+    }
+  };
+
+  const handleBack = () => {
+    setTreeRootStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+  };
 
   return (
     <DashboardLayout>
-      <PageShell icon={GitBranch} title="My Tree" description="Your position and your two direct team members." maxWidth="max-w-7xl">
+      <PageShell
+        icon={GitBranch}
+        title="My Tree"
+        description="Showing you and your two direct team members. Tap a member with a team of their own to go deeper."
+        maxWidth="max-w-7xl"
+      >
         <div className="min-w-0 space-y-6">
-          {tree && (
+          {canGoBack && (
+            <Button variant="outline" size="sm" onClick={handleBack} className="gap-2">
+              <ArrowLeft className="w-4 h-4" />
+              Back to Previous Tree
+            </Button>
+          )}
+
+          {activeRoot && (
             <Card className={glassCardClass}>
               <CardContent className="p-0">
                 <table className="w-full text-center text-sm">
@@ -104,8 +193,8 @@ const MyTree = () => {
                   <tbody>
                     <tr>
                       <td className="px-3 py-2 text-left text-muted-foreground">Current Teams</td>
-                      <td className="px-3 py-2 font-semibold text-foreground">{getLeftCount(tree)}</td>
-                      <td className="px-3 py-2 font-semibold text-foreground">{getRightCount(tree)}</td>
+                      <td className="px-3 py-2 font-semibold text-foreground">{getLeftCount(activeRoot)}</td>
+                      <td className="px-3 py-2 font-semibold text-foreground">{getRightCount(activeRoot)}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -116,27 +205,12 @@ const MyTree = () => {
           <Card className={`${glassCardClass} min-w-0`}>
             <CardHeader className="px-3 py-3 sm:px-6 sm:py-6">
               <CardTitle className="font-display text-base sm:text-lg">Binary Tree View</CardTitle>
+              <p className="text-xs text-muted-foreground sm:text-sm">Tap a member with "Open More" to see their own team.</p>
             </CardHeader>
             <CardContent className="min-w-0 px-1.5 pb-3 sm:px-6 sm:pb-6">
               <div className="w-full overflow-x-auto overflow-y-visible rounded-lg border border-border/40 bg-muted/20 py-4 [scrollbar-width:thin] sm:py-8">
                 <div className="flex w-max min-w-[320px] justify-center px-3 sm:mx-auto sm:min-w-[480px] sm:px-6">
-                  {tree && (
-                    <div className="flex flex-col items-center">
-                      <TreeAvatar node={tree} isCurrentUser={user?.id === tree.id} />
-                      <div className="h-4 w-0 border-l-2 border-dashed border-muted-foreground/40 sm:h-7" />
-                      <div className="relative flex gap-3 sm:gap-10">
-                        <div className="absolute left-1/4 right-1/4 top-0 border-t-2 border-dashed border-muted-foreground/40" />
-                        <div className="flex flex-col items-center">
-                          <div className="h-3 w-0 border-l-2 border-dashed border-muted-foreground/40 sm:h-4" />
-                          {tree.children.left ? <TreeAvatar node={tree.children.left} isCurrentUser={false} /> : <EmptySlot />}
-                        </div>
-                        <div className="flex flex-col items-center">
-                          <div className="h-3 w-0 border-l-2 border-dashed border-muted-foreground/40 sm:h-4" />
-                          {tree.children.right ? <TreeAvatar node={tree.children.right} isCurrentUser={false} /> : <EmptySlot />}
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  {activeRoot && <TreeNodeComponent node={activeRoot} onNodeClick={handleNodeClick} currentUserId={user?.id} />}
                 </div>
               </div>
             </CardContent>
